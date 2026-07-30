@@ -1,0 +1,191 @@
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+local Window = Rayfield:CreateWindow({Name = "XenaHub", LoadingTitle = "Loading...", ConfigurationSaving = {Enabled = false}, KeySystem = false})
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- สร้าง ScreenGui สำหรับปุ่ม Aimlock ลอยหน้าจอ
+local Gui = Instance.new("ScreenGui", CoreGui)
+Gui.Name = "XenaHubFloatingButtons"
+Gui.ResetOnSpawn = false
+
+-- ปุ่ม Aimlock ด้านบน
+local AimBtn = Instance.new("TextButton", Gui)
+AimBtn.Size, AimBtn.Position, AimBtn.Text, AimBtn.Draggable = UDim2.new(0, 75, 0, 75), UDim2.new(0.3, 0, 0.15, 0), "Aimlock\n(OFF)", true
+AimBtn.BackgroundColor3, AimBtn.TextColor3 = Color3.fromRGB(30, 30, 40), Color3.fromRGB(255, 60, 60)
+Instance.new("UICorner", AimBtn).CornerRadius = UDim.new(0, 15)
+
+local Active = false
+AimBtn.MouseButton1Click:Connect(function()
+   Active = not Active
+   AimBtn.Text = Active and "Aimlock\n(ON)" or "Aimlock\n(OFF)"
+   AimBtn.TextColor3 = Active and Color3.fromRGB(0, 255, 100) or Color3.fromRGB(255, 60, 60)
+end)
+
+-- ระบบ Aimlock มองตามฆาตกรอัตโนมัติ
+task.spawn(function()
+   while true do
+      RunService.RenderStepped:Wait()
+      if Active then
+         pcall(function()
+            for _, p in ipairs(Players:GetPlayers()) do
+               if p ~= LocalPlayer and p.Character and (p.Character:FindFirstChild("Knife") or p.Backpack:FindFirstChild("Knife")) then
+                  if p.Character:FindFirstChild("Head") then
+                     Camera.CFrame = CFrame.new(Camera.CFrame.Position, p.Character.Head.Position)
+                  end
+               end
+            end
+         end)
+      end
+   end
+end)
+
+-- Tab ฆาตกร
+local T1 = Window:CreateTab("ฆาตกร", 4483362458)
+
+T1:CreateToggle({Name = "ปามีดอัตโนมัติ (ล็อคหัว)", CurrentValue = false, Callback = function(V)
+   _G.AutoThrow = V
+   task.spawn(function()
+      while _G.AutoThrow do
+         task.wait(0.1)
+         pcall(function()
+            local char = LocalPlayer.Character
+            if char and (char:FindFirstChild("Knife") or LocalPlayer.Backpack:FindFirstChild("Knife")) then
+               local target, shortestDist = nil, math.huge
+               for _, p in ipairs(Players:GetPlayers()) do
+                  if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") and p.Character.Humanoid.Health > 0 then
+                     local dist = (char.HumanoidRootPart.Position - p.Character.HumanoidRootPart.Position).Magnitude
+                     if dist < shortestDist then
+                        shortestDist, target = dist, p.Character
+                     end
+                  end
+               end
+               if target and target:FindFirstChild("Head") then
+                  local remote = game:GetService("ReplicatedStorage"):FindFirstChild("ThrowKnife", true)
+                  if remote then remote:FireServer(target.Head.Position) end
+               end
+            end
+         end)
+      end
+   end)
+end})
+
+T1:CreateToggle({Name = "KillAll (วาร์ปฆ่า)", CurrentValue = false, Callback = function(V)
+   _G.KillAll = V
+   task.spawn(function()
+      while _G.KillAll do
+         task.wait(0.2)
+         pcall(function()
+            local char = LocalPlayer.Character
+            if char and (char:FindFirstChild("Knife") or LocalPlayer.Backpack:FindFirstChild("Knife")) then
+               if LocalPlayer.Backpack:FindFirstChild("Knife") then LocalPlayer.Backpack.Knife.Parent = char end
+               for _, p in ipairs(Players:GetPlayers()) do
+                  if not _G.KillAll then break end
+                  if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") and p.Character.Humanoid.Health > 0 then
+                     local rp = p.Character.HumanoidRootPart
+                     if rp.Position.Y > -5 and rp.Position.Y < 150 then
+                        char.HumanoidRootPart.CFrame = rp.CFrame * CFrame.new(0, 0, 2)
+                        local stab = game:GetService("ReplicatedStorage"):FindFirstChild("Stab", true)
+                        if stab then stab:FireServer() end
+                        task.wait(0.2)
+                     end
+                  end
+               end
+            end
+         end)
+      end
+   end)
+end})
+
+-- Tab นายอำเภอ
+local T2 = Window:CreateTab("นายอำเภอ", 4483362458)
+
+T2:CreateToggle({Name = "ออโต้เก็บปืน (ไม่วาร์ปเก็บปืนเมื่ออยู่หน้าจุดเกิด และเมื่อตาย หรือเป็นฆาตกร)", CurrentValue = false, Callback = function(V)
+   _G.AutoGun = V
+   task.spawn(function()
+      while _G.AutoGun do
+         task.wait(0.2)
+         pcall(function()
+            local char = LocalPlayer.Character
+            if not char or not char:FindFirstChild("HumanoidRootPart") or char.Humanoid.Health <= 0 then return end
+            
+            -- ถ้าเราเป็นฆาตกร หรือตายแล้ว จะไม่ทำอะไรเลย
+            if char:FindFirstChild("Knife") or LocalPlayer.Backpack:FindFirstChild("Knife") then return end
+            
+            -- ถ้ายังไม่มีปืนในตัวหรือในกระเป๋า ให้ตามหาวาร์ปไปเก็บปืนที่ตกอยู่บนพื้น
+            if not char:FindFirstChild("Gun") and not LocalPlayer.Backpack:FindFirstChild("Gun") then
+               local gunDrop = workspace:FindFirstChild("GunDrop") or workspace:FindFirstChild("Drop")
+               if gunDrop then
+                  local gunPart = gunDrop:IsA("BasePart") and gunDrop or gunDrop:FindFirstChildWhichIsA("BasePart")
+                  if gunPart then
+                     char.HumanoidRootPart.CFrame = gunPart.CFrame + Vector3.new(0, 0.5, 0)
+                  end
+               end
+            end
+         end)
+      end
+   end)
+end})
+
+-- Tab ESP & เสริม
+local T3 = Window:CreateTab("ESP & เสริม", 4483362458)
+local espConnections = {}
+
+T3:CreateToggle({Name = "View Professions (ดูบทบาททุกคน)", CurrentValue = false, Callback = function(V)
+   _G.RoleESP = V
+   local function setupESP(player, char)
+      if not char then return end
+      task.wait(0.5)
+      if char:FindFirstChild("Head") and not char.Head:FindFirstChild("RoleESP_Tag") then
+         local billBoard = Instance.new("BillboardGui", char.Head)
+         billBoard.Name = "RoleESP_Tag"
+         billBoard.Adornee = char.Head
+         billBoard.Size = UDim2.new(0, 100, 0, 50)
+         billBoard.StudsOffset = Vector3.new(0, 2.5, 0)
+         billBoard.AlwaysOnTop = true
+         
+         local textLabel = Instance.new("TextLabel", billBoard)
+         textLabel.Size = UDim2.new(1, 0, 1, 0)
+         textLabel.BackgroundTransparency = 1
+         textLabel.TextScaled = true
+         textLabel.Font = Enum.Font.SourceSansBold
+         textLabel.TextStrokeTransparency = 0
+         
+         task.spawn(function()
+            while char and char.Parent and _G.RoleESP do
+               task.wait(0.5)
+               local roleText, textColor = "Innocent (คนธรรมดา)", Color3.fromRGB(0, 255, 0)
+               if player.Backpack:FindFirstChild("Knife") or char:FindFirstChild("Knife") then
+                  roleText, textColor = "Murderer (ฆาตกร)", Color3.fromRGB(255, 0, 0)
+               elseif player.Backpack:FindFirstChild("Gun") or char:FindFirstChild("Gun") then
+                  roleText, textColor = "Sheriff (นายอำเภอ)", Color3.fromRGB(0, 170, 255)
+               end
+               textLabel.Text = player.Name .. "\n[" .. roleText .. "]"
+               textLabel.TextColor3 = textColor
+            end
+            if billBoard then billBoard:Destroy() end
+         end)
+      end
+   end
+
+   if _G.RoleESP then
+      for _, p in ipairs(Players:GetPlayers()) do
+         if p ~= LocalPlayer then
+            if p.Character then setupESP(p, p.Character) end
+            table.insert(espConnections, p.CharacterAdded:Connect(function(nc) setupESP(p, nc) end))
+         end
+      end
+   else
+      for _, conn in ipairs(espConnections) do conn:Disconnect() end
+      espConnections = {}
+      for _, p in ipairs(Players:GetPlayers()) do
+         if p.Character and p.Character:FindFirstChild("Head") then
+            local tag = p.Character.Head:FindFirstChild("RoleESP_Tag")
+            if tag then tag:Destroy() end
+         end
+      end
+   end
+end})
